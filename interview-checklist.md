@@ -38,8 +38,8 @@ For each question, write two or three sentences in your own words, with one real
 1.
 2.
 3.
-4.
+4. In Module 1 I built `call_gemini()` in `gemini_client.py`: every failed call is tried again, 3 tries in all, with a wait that grows (about 1 s, then 2 s) using tenacity. After the third failure it raises `GeminiAPIError`, and `handler.py` gives the employee a friendly "having trouble connecting" reply instead of an error page. I saw it work for real: Gemini answered "503 UNAVAILABLE, high demand" on the first try, and the second try answered; with the network cut, all 3 tries failed and the desk apologised.
 5.
 6.
-7.
+7. Each answer reports the real token counts Gemini charges for, read from the response's `usage_metadata`, never estimated; LangSmith turns them into a cost. "What is FinnacleDesk?" used 44 input + 38 output = 82 tokens and took about 1.9 s; "Say hello in three languages." used 67 tokens. When Gemini was busy and one retry was needed, the same answer took 5.05 s, so the wait is the price of reliability.
 8.
