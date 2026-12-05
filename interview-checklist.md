@@ -35,11 +35,11 @@ Some answers come from what **you** built, and some from the full FinnacleDesk y
 
 For each question, write two or three sentences in your own words, with one real number or file name from your build.
 
-1.
+1. The chat page (`ui/`) sends each message to a FastAPI server (`main.py`), which calls `handle()` in `handler.py`. `handle()` searches the handbook index (Chroma), asks Gemini, and checks the sources. Each part does one job and is tested on its own, so I didn't add a database server or an agent.
 2.
 3.
-4. In Module 1 I built `call_gemini()` in `gemini_client.py`: every failed call is tried again, 3 tries in all, with a wait that grows (about 1 s, then 2 s) using tenacity. After the third failure it raises `GeminiAPIError`, and `handler.py` gives the employee a friendly "having trouble connecting" reply instead of an error page. I saw it work for real: Gemini answered "503 UNAVAILABLE, high demand" on the first try, and the second try answered; with the network cut, all 3 tries failed and the desk apologised.
-5.
+4. `call_gemini()` tries up to 3 times with a growing wait (1 s, then 2 s), then the desk replies with a friendly "having trouble connecting". I saw a 503 from Gemini recover on the second try.
+5. Only the handbook rules and the question go to Gemini, and all the data is made up (e.g. Rohan, E012). The employee ID comes from the picker, not the message, and the keys stay in `.env`.
 6.
-7. Each answer reports the real token counts Gemini charges for, read from the response's `usage_metadata`, never estimated; LangSmith turns them into a cost. "What is FinnacleDesk?" used 44 input + 38 output = 82 tokens and took about 1.9 s; "Say hello in three languages." used 67 tokens. When Gemini was busy and one retry was needed, the same answer took 5.05 s, so the wait is the price of reliability.
-8.
+7. Every reply shows Gemini's real token counts. With the handbook added, "What is my meal limit?" used 828 tokens and took 5.87 s, against 82 tokens and 1.9 s in Module 1.
+8. I built it module by module, tagged `module-1` and `module-2`; in Module 2 I wrote the chunking, the search and the source check. An AI coding assistant wrote the code, but only after I approved the requirements and plans, and it had to show real test output.
