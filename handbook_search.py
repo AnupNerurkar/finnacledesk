@@ -67,7 +67,24 @@ def search(question: str) -> List[dict]:
     with rule_id, title, text and source (from the passage's metadata), and score: how close it is,
     from 0 to 1, which is 1 minus the cosine distance Chroma returns.
     """
-    raise NotImplementedError("Module 2: fill in search()")
+    vector = embed_question(question)
+    collection = open_collection()  # a missing index raises its clear error here, on purpose not caught
+    result = collection.query(query_embeddings=[vector], n_results=TOP_K, include=["metadatas", "distances"])
+
+    # Chroma answers per question; we sent one, so take the first list. It is already closest first.
+    metadatas = (result.get("metadatas") or [[]])[0]
+    distances = (result.get("distances") or [[]])[0]
+    passages = []
+    for metadata, distance in zip(metadatas, distances):
+        passages.append({
+            "rule_id": metadata["rule_id"],
+            "title": metadata["title"],
+            "text": metadata["text"],
+            "source": metadata["source"],
+            # Cosine distance: 0 is the same direction. 1 minus it is a score where higher means closer.
+            "score": min(1.0, max(0.0, 1.0 - float(distance))),
+        })
+    return passages
 
 
 def found_rule_ids(reply: str, passages: List[dict]) -> List[str]:
@@ -76,4 +93,9 @@ def found_rule_ids(reply: str, passages: List[dict]) -> List[str]:
     A rule ID the search didn't find (for example a made-up FIN-099) is never in the list, so the desk
     never shows it as a source.
     """
-    raise NotImplementedError("Module 2: fill in found_rule_ids()")
+    found = {p["rule_id"] for p in passages}  # a set: each membership check is one step
+    kept = []
+    for rule_id in RULE_ID.findall(reply):
+        if rule_id in found and rule_id not in kept:
+            kept.append(rule_id)
+    return kept
