@@ -49,4 +49,55 @@ def call_gemini(message_text: str, system_instruction: str) -> dict:
       usage_metadata (prompt_token_count, candidates_token_count, total_token_count);
     - duration: the seconds the call took, including any retries.
     """
-    raise NotImplementedError("Module 1: fill in call_gemini()")
+    from tenacity import RetryError  # tenacity raises this when it gives up after the last attempt
+
+    # Step 1: a missing key can never work, so fail at once instead of retrying. The key is never logged.
+    api_key = os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        logger.error("GEMINI_API_KEY is not set in .env")
+        raise GeminiAPIError("GEMINI_API_KEY is not set")
+
+    # Step 2: start the clock before the first attempt, so the duration includes any waits.
+    start = time.perf_counter()
+
+    # Step 3: tenacity calls this after every failed attempt, so each failure shows in the terminal.
+    def _log_failed_attempt(retry_state) -> None:
+        error = retry_state.outcome.exception()
+        logger.warning("Gemini attempt %d of 3 failed: %s: %s",
+                       retry_state.attempt_number, type(error).__name__, error)
+
+    # Step 4: one attempt. tenacity runs it up to 3 times, waiting about 1 s, then 2 s, between them.
+    @retry(stop=stop_after_attempt(3), wait=wait_exponential(multiplier=1, min=1, max=4),
+           after=_log_failed_attempt)
+    def _ask_gemini_once():
+        client = genai.Client(api_key=api_key)
+        return client.models.generate_content(
+            model=MODEL_NAME,
+            contents=message_text,
+            config=types.GenerateContentConfig(system_instruction=system_instruction),
+        )
+
+    # Step 5: after 3 failures, turn tenacity's RetryError into the error handler.py knows how to answer.
+    try:
+        response = _ask_gemini_once()
+    except RetryError as err:
+        last_error = err.last_attempt.exception()
+        logger.error("Gemini failed after 3 attempts: %s: %s", type(last_error).__name__, last_error)
+        raise GeminiAPIError("Gemini did not answer after 3 attempts") from err
+
+    # Step 6: the answer and the real token counts, exactly as Gemini reports them.
+    # Only a count that Gemini leaves out (None) becomes 0; nothing is estimated.
+    reply = response.text or ""
+    usage = response.usage_metadata
+    usage_metadata = {
+        "input_tokens": getattr(usage, "prompt_token_count", None) or 0,
+        "output_tokens": getattr(usage, "candidates_token_count", None) or 0,
+        "total_tokens": getattr(usage, "total_token_count", None) or 0,
+    }
+
+    # Step 7: the dict handler.py reads; @traceable sends usage_metadata to LangSmith for the cost.
+    return {
+        "reply": reply,
+        "usage_metadata": usage_metadata,
+        "duration": time.perf_counter() - start,
+    }
