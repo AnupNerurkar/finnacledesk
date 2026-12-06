@@ -1,6 +1,6 @@
 """The handbook search (Module 2), shared by the desk and, from Module 3, the MCP server.
 
-Given: open_collection() and embed_question(). Yours to fill: search() and found_rule_ids().
+Given: open_collection(), embed_question(), search() and found_rule_ids() (your Module 2 work). Nothing to fill here in Module 3a.
 Nothing here is traced: handler.py traces the search as one step of the message's trace.
 """
 
@@ -67,23 +67,18 @@ def search(question: str) -> List[dict]:
     with rule_id, title, text and source (from the passage's metadata), and score: how close it is,
     from 0 to 1, which is 1 minus the cosine distance Chroma returns.
     """
-    vector = embed_question(question)
-    collection = open_collection()  # a missing index raises its clear error here, on purpose not caught
-    result = collection.query(query_embeddings=[vector], n_results=TOP_K, include=["metadatas", "distances"])
-
-    # Chroma answers per question; we sent one, so take the first list. It is already closest first.
-    metadatas = (result.get("metadatas") or [[]])[0]
-    distances = (result.get("distances") or [[]])[0]
+    collection = open_collection()
+    results = collection.query(query_embeddings=[embed_question(question)], n_results=TOP_K)
     passages = []
-    for metadata, distance in zip(metadatas, distances):
+    for metadata, distance in zip(results["metadatas"][0], results["distances"][0]):
         passages.append({
             "rule_id": metadata["rule_id"],
             "title": metadata["title"],
             "text": metadata["text"],
             "source": metadata["source"],
-            # Cosine distance: 0 is the same direction. 1 minus it is a score where higher means closer.
-            "score": min(1.0, max(0.0, 1.0 - float(distance))),
+            "score": max(0.0, min(1.0, 1.0 - distance)),
         })
+    passages.sort(key=lambda p: p["score"], reverse=True)
     return passages
 
 
@@ -93,7 +88,7 @@ def found_rule_ids(reply: str, passages: List[dict]) -> List[str]:
     A rule ID the search didn't find (for example a made-up FIN-099) is never in the list, so the desk
     never shows it as a source.
     """
-    found = {p["rule_id"] for p in passages}  # a set: each membership check is one step
+    found = {p["rule_id"] for p in passages}
     kept = []
     for rule_id in RULE_ID.findall(reply):
         if rule_id in found and rule_id not in kept:
