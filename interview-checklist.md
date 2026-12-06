@@ -35,11 +35,11 @@ Some answers come from what **you** built, and some from the full FinnacleDesk y
 
 For each question, write two or three sentences in your own words, with one real number or file name from your build.
 
-1. The chat page (`ui/`) sends each message to a FastAPI server (`main.py`), which calls `handle()` in `handler.py`. `handle()` searches the handbook index (Chroma), asks Gemini, and checks the sources. Each part does one job and is tested on its own, so I didn't add a database server or an agent.
+1. The chat page sends each message to the server in main.py, which calls handle in handler.py. handle searches the handbook index, asks Gemini and checks the sources. Each part does one job and can be tested on its own. In Module 3a I added an MCP server that runs as a separate process and holds the tools. I added the claims tool get_my_expense_claims to it.
 2.
-3.
-4. `call_gemini()` tries up to 3 times with a growing wait (1 s, then 2 s), then the desk replies with a friendly "having trouble connecting". I saw a 503 from Gemini recover on the second try.
-5. Only the handbook rules and the question go to Gemini, and all the data is made up (e.g. Rohan, E012). The employee ID comes from the picker, not the message, and the keys stay in `.env`.
+3. The agent should never show an employee someone else's claims. My claims tool takes no inputs at all, so the AI has no place to put an employee ID. The tool gets the person asking from the request metadata, which the desk fills in, not the AI. I tested it by calling it as E017 and sneaking in employee_id E012, and it still only gave back E017's claim EXP-0033. If no asker is sent it fails with an error saying the asker id is missing.
+4. call_gemini tries up to 3 times and waits a bit longer each time, 1 second then 2 seconds. After that the desk replies that it is having trouble connecting. I saw a 503 error from Gemini go through on the second try.
+5. Only the handbook rules and the question go to Gemini, and all the data is made up, like Rohan E012. The employee ID comes from the picker on the page, not from the message, and the keys stay in the .env file. With the claims tool only the asker's own claims can go to the model, for example 2 claims for E012 and 1 for E017. The asker ID is passed separately so the model never sees it or picks it.
 6.
-7. Every reply shows Gemini's real token counts. With the handbook added, "What is my meal limit?" used 828 tokens and took 5.87 s, against 82 tokens and 1.9 s in Module 1.
-8. I built it module by module, tagged `module-1` and `module-2`; in Module 2 I wrote the chunking, the search and the source check. An AI coding assistant wrote the code, but only after I approved the requirements and plans, and it had to show real test output.
+7. Every reply shows the real token counts from Gemini. After adding the handbook, the meal limit question used 828 tokens and took 5.87 seconds, compared to 82 tokens and 1.9 seconds in Module 1.
+8. I built it one module at a time and tagged each one. In Module 2 I did the chunking, the search and the source check. An AI coding assistant wrote the code from plans and had to show real test output. In Module 3a I added one tool and the course gave the MCP server and connection code. All 7 given tests passed and I added 3 of my own. For the decisions I let the assistant follow the course guide's answers, like sorting claims by the expense date instead of the submitted date so my last claim is really the latest one.
