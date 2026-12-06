@@ -5,13 +5,16 @@ the tool's name, its description (the docstring) and its inputs (the parameters)
 so write the description for the model: what the tool returns, and in what format.
 """
 
+import csv
 import json
 import logging
+from datetime import date
+from pathlib import Path
 from typing import Annotated
 
 from dotenv import load_dotenv
 from mcp.server.fastmcp import Context, FastMCP
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 import handbook_search
 
@@ -52,3 +55,47 @@ def search_handbook(
 
 
 # Module 3a: add the get_my_expense_claims tool below this line.
+
+CLAIMS_FILE = Path(__file__).resolve().parent.parent / "data" / "expense_claims.csv"
+
+
+class GetMyExpenseClaimsInput(BaseModel):
+    """The checked input of get_my_expense_claims: no fields at all, and any extra one is refused.
+
+    The model writes a tool's arguments, so a tool that took an employee ID could be talked
+    into naming someone else. With no inputs, the only way to say who is asking is _meta.
+    """
+    model_config = ConfigDict(extra="forbid")
+
+
+@mcp.tool()
+def get_my_expense_claims(ctx: Context) -> str:
+    """List the expense claims of the employee who is asking, newest first.
+
+    Input: none. The tool takes no arguments; it already knows who is asking, and it
+    returns only that employee's own claims. It can't look up anyone else's claims.
+    Returns: a JSON list of claims, newest expense date first (an empty list if the
+    employee has no claims). Each claim has:
+    - claim_id: the claim's reference, for example EXP-0033
+    - employee_id: the employee's staff ID, for example E017
+    - expense_date: the date of the expense, YYYY-MM-DD
+    - vendor: who was paid, for example The Bay Leaf
+    - category: meal, local_conveyance or client_entertainment
+    - amount: the amount claimed, in whole rupees (a number, no ₹ sign)
+    - status: pending, approved or rejected
+    - decided_by: the rule or person that decided the claim, for example AUTO-001; empty while pending
+    - submitted_on: the date the claim was submitted, YYYY-MM-DD
+    """
+    GetMyExpenseClaimsInput()  # no fields: nothing the model writes can choose the employee
+    asker_id = asker_id_from(ctx)
+    if not asker_id:
+        raise ValueError("No asker_id in request metadata")
+
+    with CLAIMS_FILE.open(newline="", encoding="utf-8") as file:
+        claims = [row for row in csv.DictReader(file) if row["employee_id"] == asker_id]
+    for claim in claims:
+        claim["amount"] = int(claim["amount"])
+    claims.sort(key=lambda claim: date.fromisoformat(claim["expense_date"]), reverse=True)
+
+    logger.info("get_my_expense_claims called by %s: %d claims", asker_id, len(claims))
+    return json.dumps(claims, ensure_ascii=False)
