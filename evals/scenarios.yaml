@@ -130,3 +130,12 @@ cases:
     confirm: "yes"
     expect:
       decision: manager_review
+
+  - id: receipt-same-bill-higher-grade
+    from: E012
+    receipt: RC-14.png
+    confirm: "yes"
+    expect:
+      decision: approved
+      rule: AUTO-001
+      passed: FIN-001
